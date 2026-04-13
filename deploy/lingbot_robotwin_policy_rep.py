@@ -275,10 +275,10 @@ class QwenPiServer:
         # set base model according to training config
         training_base_model = os.environ.get('QWEN25_PATH', './Qwen2.5-VL-3B-Instruct/')
         if 'paligemma' in training_base_model:
-            model_name = 'pi0'
+            model_name = 'pi0' # pi0
             config.vocab_size = 257152 # set vocab size for paligamma
         elif 'qwen2' in training_base_model.lower():
-            model_name = 'lingbotvla'
+            model_name = 'lingbotvla' # qwen25
         else: 
             raise ValueError(f"Unsupported base model of {path_to_pi_model}")
         base_model_path = BASE_MODEL_PATH[model_name]
@@ -432,6 +432,7 @@ class QwenPiServer:
         org_actions = ['action']
         assert len(org_actions)==1, "Only support single action feature"
         if self.chunk_ret:
+            # 
             action = self.vla.select_action(observation, self.use_bf16, self.config.vlm_causal)[org_actions[0]].float().cpu().numpy()
             action = action[:self.use_length, :self.action_dim]
         else:

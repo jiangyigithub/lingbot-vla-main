@@ -56,7 +56,7 @@ class PerceiverAttention(nn.Module):
 
         b, l, _ = latents.shape
 
-        q = self.to_q(latents)
+        q = self.to_q(latents)# q_proj
         kv_input = torch.cat((x, latents), dim=-2)
         k, v = self.to_kv(kv_input).chunk(2, dim=-1)
 

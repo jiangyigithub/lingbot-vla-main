@@ -807,7 +807,7 @@ class Qwen2ForCausalLM(Qwen2PreTrainedModel, GenerationMixin):
 
     def __init__(self, config, eval):
         super().__init__(config)
-        self.model = Qwen2Model(config, eval)
+        self.model = Qwen2Model(config, eval)# 
         self.vocab_size = config.vocab_size
         self.lm_head = nn.Linear(config.hidden_size, config.vocab_size, bias=False)
 
@@ -1244,11 +1244,11 @@ class QwenvlWithExpertModel(PreTrainedModel):
         vlm_config.norm_qkv = self.config.norm_qkv
         if self.config.vocab_size != 0 and self.config.vocab_size != 257152 and vlm_config.vocab_size != self.config.vocab_size:
             vlm_config.vocab_size = self.config.vocab_size
-        self.qwenvl = Qwen2_5_VLForConditionalGeneration._from_config(vlm_config, use_flash_attention_2=True)
+        self.qwenvl = Qwen2_5_VLForConditionalGeneration._from_config(vlm_config, use_flash_attention_2=True) # VLM
         if self.config.use_lm_head:
             self.qwenvl.tie_weights()
         self.config.qwen_expert_config.norm_qkv = self.config.norm_qkv
-        self.qwen_expert = Qwen2ForCausalLM._from_config(self.config.qwen_expert_config, use_flash_attention_2=True, eval=eval)
+        self.qwen_expert = Qwen2ForCausalLM._from_config(self.config.qwen_expert_config, use_flash_attention_2=True, eval=eval) # action expert
 
         if getattr(self.config, 'adanorm_time', False):
             replace_lnorm_with_adanorm(self.qwen_expert, self.config.qwen_expert_config.hidden_size, self.config.qwen_expert_config.hidden_size, config.split_gate_liner, config.no_split_gate_liner, config.final_norm_adanorm, config.old_adanorm)
@@ -1442,7 +1442,7 @@ class QwenvlWithExpertModel(PreTrainedModel):
                 fill_kv_cache=fill_kv_cache,
             )
             # ipdb.set_trace()
-            att_output = self.attention_interface(query_states, key_states, value_states, attention_mask)
+            att_output = self.attention_interface(query_states, key_states, value_states, attention_mask) #
 
             # first part of att_output is prefix (up to sequence length, [:, 0:prefix_seq_len])
             outputs_embeds = []
@@ -1498,7 +1498,7 @@ class QwenvlWithExpertModel(PreTrainedModel):
 class QwenVLA_Config(PI0Config):
     model_type = "torch_qwenvla"
     architectures = ["LingbotVlaPolicy"]
-
+# LingbotVlaPolicy
 class LingbotVlaPolicy(PreTrainedPolicy):
     config_class = QwenVLA_Config
     name = "torch_lingbot_vla"
@@ -1518,7 +1518,7 @@ class LingbotVlaPolicy(PreTrainedPolicy):
         super().__init__(config)
         self.config = config
         self.language_tokenizer = AutoTokenizer.from_pretrained(tokenizer_path)
-        self.model = FlowMatching(config, eval)
+        self.model = FlowMatching(config, eval) # 
 
         if not getattr(self.config,"use_lm_head", False):
             del self.model.qwenvl_with_expert.qwenvl.lm_head
@@ -1543,6 +1543,7 @@ class LingbotVlaPolicy(PreTrainedPolicy):
         self, images, img_masks, state, lang_tokens, lang_masks, actions, joint_mask=None, action_is_pad=None, expert_imgs=None, label=None, noise=None, time=None, vlm_causal=False, use_ki=False, depth_targets=None, norm_qkv=False
     ) -> tuple[Tensor, dict[str, Tensor]]:
         loss_dict = {}
+        ## FlowMatching forward
         losses, loss_depth, depth_preds = self.model.forward(
             images, img_masks, lang_tokens, lang_masks, state, actions, expert_imgs, label, noise, time, vlm_causal, self.config.loss_type, use_ki, depth_targets, norm_qkv
         )
@@ -1576,7 +1577,7 @@ class FlowMatching(nn.Module):
             use_lm_head=getattr(self.config,"use_lm_head", False),
             attention_implementation=self.config.attention_implementation,
             tokenizer_path=self.config.tokenizer_path,
-            enable_expert_vision=self.config.enable_expert_vision,
+            enable_expert_vision=self.config.enable_expert_vision, # enable_expert_vision
             expert_vision_type=self.config.expert_vision_type,
         )
         qwenvl_with_export_config.adanorm_time = getattr(config, "adanorm_time", False)
@@ -1588,7 +1589,7 @@ class FlowMatching(nn.Module):
         qwenvl_with_export_config.norm_qkv = getattr(config, "norm_qkv", False)
         self.qwenvl_with_expert = QwenvlWithExpertModel(
             qwenvl_with_export_config, eval
-        )
+        )# QwenvlWithExpertModel(flow matching)
         self.config.proj_width = qwenvl_with_export_config.qwen_expert_config.hidden_size
         self.config.initializer_range = getattr(qwenvl_with_export_config.qwen_expert_config, "initializer_range", None)
         # projection layers
@@ -1638,6 +1639,7 @@ class FlowMatching(nn.Module):
         elif self.align_type == "query":
             self.num_task_tokens = config['num_task_tokens']
             assert config['depth']['num_backbone_tokens'] % self.num_task_tokens == 0
+            # 可学习查询向量
             self.depth_align_embs = nn.Parameter(
                 torch.randn(
                    config['depth']['num_backbone_tokens'], config['llm']['dim_out']
@@ -1875,7 +1877,7 @@ class FlowMatching(nn.Module):
             norm_qkv=norm_qkv
         )
         if self.config.align_params != {}:
-            loss_depth, depth_preds = self.depth_emb_forward(outputs_embeds, depth_targets, img_masks)
+            loss_depth, depth_preds = self.depth_emb_forward(outputs_embeds, depth_targets, img_masks) # depth_preds
             loss_depth = loss_depth * self.config.align_params['depth_loss_weight']
             self.steps+=1
         else:
@@ -1893,7 +1895,7 @@ class FlowMatching(nn.Module):
             losses = F.l1_loss(u_t, v_t, reduction="none")
 
         return losses, loss_depth, depth_preds
-    
+    ## Euler法求解ODE
     def sample_actions(
         self, images, img_masks, lang_tokens, lang_masks, state, expert_imgs=None, vlm_causal=False, noise=None
     ) -> Tensor:
@@ -1964,7 +1966,7 @@ class FlowMatching(nn.Module):
 
         prefix_offsets = torch.sum(prefix_pad_masks, dim=-1)[:, None]
         position_ids = prefix_offsets + torch.cumsum(suffix_pad_masks, dim=1) - 1
-
+        #
         outputs_embeds, _ = self.qwenvl_with_expert.forward(
             attention_mask=full_att_2d_masks,
             position_ids=position_ids,
@@ -2008,7 +2010,7 @@ class FlowMatching(nn.Module):
             image_embs = hidden_states[:, chunk_size * 0 : chunk_size * 3, :]
             image_embs = einops.rearrange(image_embs, 'b (n l) c -> (b n) l c', n=3)
             
-            depth_preds = self.depth_align_head(image_embs).contiguous().float()
+            depth_preds = self.depth_align_head(image_embs).contiguous().float() #
         elif self.align_type == 'query':
             align_embs = hidden_states[:, chunk_size * 3 : chunk_size * 3 + self.num_task_tokens * 3, :]
             align_embs = einops.rearrange(align_embs, 'b (n l) c -> (b n) l c', n=3)

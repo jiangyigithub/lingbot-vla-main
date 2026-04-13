@@ -145,4 +145,4 @@ def flex_attention_forward(
         -1,
         attn_output.shape[2] * attn_output.shape[3],  # merges [H, head_dim]
     )
-    return attn_output
+    return attn_output#

@@ -520,7 +520,7 @@ class PaliGemmaForConditionalGeneration(PaliGemmaPreTrainedModel, GenerationMixi
 
             flat_logits = shift_logits.view(-1, self.config.text_config.vocab_size)
             flat_labels = shift_labels.view(-1).to(shift_logits.device)
-            loss = loss_fct(flat_logits, flat_labels)
+            loss = loss_fct(flat_logits, flat_labels) # LM loss
 
         output = PaliGemmaCausalLMOutputWithPast(
             loss=loss,
@@ -1145,7 +1145,7 @@ class GemmaModel(GemmaPreTrainedModel):
         all_hidden_states = () if output_hidden_states else None
         all_self_attns = () if output_attentions else None
 
-        for decoder_layer in self.layers[: self.config.num_hidden_layers]:
+        for decoder_layer in self.layers[: self.config.num_hidden_layers]: # 18
             if output_hidden_states:
                 all_hidden_states += (hidden_states,)
 
@@ -1558,10 +1558,10 @@ class PaliGemmaWithExpertModel(PreTrainedModel):
     def __init__(self, config: PaliGemmaWithExpertConfig):
         super().__init__(config=config)
         self.config = config
-        self.paligemma = PaliGemmaForConditionalGeneration(
+        self.paligemma = PaliGemmaForConditionalGeneration( # vlm encoder
             config=config.paligemma_config
         )
-        self.gemma_expert = GemmaForCausalLM(config=config.gemma_expert_config, expert=True)
+        self.gemma_expert = GemmaForCausalLM(config=config.gemma_expert_config, expert=True) # action expert
         # Remove unused embed_tokens
         del self.gemma_expert.model.embed_tokens
 
@@ -1784,7 +1784,7 @@ class PaliGemmaWithExpertModel(PreTrainedModel):
 class PI0_Omni_Config(PI0Config):
     model_type = "torch_pi0_omni"
     architectures = ["PI0Policy"]
-
+# PI0Policy
 class PI0Policy(PreTrainedPolicy):
     config_class = PI0_Omni_Config
     name = "torch_pi0"
@@ -1803,10 +1803,10 @@ class PI0Policy(PreTrainedPolicy):
         super().__init__(config)
         self.config = config
         self.language_tokenizer = AutoTokenizer.from_pretrained(tokenizer_path)
-        self.model = PI0FlowMatching(config)
+        self.model = PI0FlowMatching(config) # 
 
-        del self.model.paligemma_with_expert.paligemma.language_model.lm_head
-        del self.model.paligemma_with_expert.gemma_expert.lm_head
+        del self.model.paligemma_with_expert.paligemma.language_model.lm_head # 删除 lm head
+        del self.model.paligemma_with_expert.gemma_expert.lm_head # 删除 lm head
 
         self.reset()
         torch.set_float32_matmul_precision("high")
@@ -1918,7 +1918,7 @@ class PI0FlowMatching(nn.Module):
             params.requires_grad = self.config.train_state_proj
 
     def sample_time(self, bsize, device):
-        time_beta = sample_beta(1.5, 1.0, bsize, device)
+        time_beta = sample_beta(1.5, 1.0, bsize, device) # beta 时间采样
         time = time_beta * 0.999 + 0.001
         return time.to(dtype=torch.float32, device=device)
 
@@ -2067,7 +2067,7 @@ class PI0FlowMatching(nn.Module):
 
         time_expanded = time[:, None, None]
         x_t = time_expanded * noise + (1 - time_expanded) * actions
-        u_t = noise - actions
+        u_t = noise - actions # 对t求导，得到真值
 
         prefix_embs, prefix_pad_masks, prefix_att_masks = self.embed_prefix(
             images, img_masks, lang_tokens, lang_masks
@@ -2086,6 +2086,7 @@ class PI0FlowMatching(nn.Module):
 
         # prefix_embs = prefix_embs.reshape(state.size(0), -1, prefix_embs.size(-1))
         # suffix_embs = suffix_embs.reshape(state.size(0), -1, suffix_embs.size(-1))
+        # 模型预测的向量场的值--> v_t
         (_, suffix_out), _ = self.paligemma_with_expert.forward(
             attention_mask=att_2d_masks,
             position_ids=position_ids,
@@ -2099,10 +2100,10 @@ class PI0FlowMatching(nn.Module):
             suffix_out = suffix_out.to(self.action_out_proj.weight.dtype)
         v_t = self.action_out_proj(suffix_out)
         # u_t = u_t.reshape(images.size(0), -1, u_t.size(-1))
-        losses = F.mse_loss(u_t, v_t, reduction="none")
+        losses = F.mse_loss(u_t, v_t, reduction="none") # NOTE. flow matching L2 loss
         # losses = torch.mean((v_t - u_t)**2, dim=-1)
         return losses
-
+    # Euler法求解ODE
     def sample_actions(
         self, images, img_masks, lang_tokens, lang_masks, state, noise=None
     ) -> Tensor:
@@ -2138,6 +2139,7 @@ class PI0FlowMatching(nn.Module):
         dt = torch.tensor(-1.0 / self.config.num_steps, dtype=dtype, device=device)
         x_t = noise
         time = torch.tensor(1.0, dtype=dtype, device=device)
+        # NOTE. 多步去噪
         while time >= -dt / 2:
             expanded_time = time.expand(bsize)
 
@@ -2174,7 +2176,7 @@ class PI0FlowMatching(nn.Module):
         outputs_embeds, _ = self.paligemma_with_expert.forward(
             attention_mask=full_att_2d_masks,
             position_ids=position_ids,
-            past_key_values=past_key_values,
+            past_key_values=past_key_values, # kv cache
             inputs_embeds=[None, suffix_embs],
             use_cache=self.config.use_cache,
             fill_kv_cache=False,
